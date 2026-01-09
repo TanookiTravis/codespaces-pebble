@@ -1,12 +1,12 @@
 {
-  "name": "myfirstproject",
-  "author": "MakeAwesomeHappen",
+  "name": "ataglance",
+  "author": "tanookitravis",
   "version": "1.0.0",
   "keywords": ["pebble-app"],
   "private": true,
   "dependencies": {},
   "pebble": {
-    "displayName": "myfirstproject",
+    "displayName": "At a Glance",
     "uuid": "00000000-0000-0000-0000-000000000001",
     "sdkVersion": "3",
     "enableMultiJS": true,
@@ -18,13 +18,35 @@
       "emery"
     ],
     "watchapp": {
-      "watchface": false
+      "watchface": true
     },
-    "messageKeys": [
-      "dummy"
-    ],
+    "messageKeys": {
+      "PRESSURE": 0,
+      "TEMPERATURE": 1,
+      "CONDITIONS": 2,
+      "HUMIDITY": 3,
+      "WIND": 4,
+      "PRECIP": 5,
+      "LOCATION": 6,
+      "PRESSURE_TREND": 7,
+      "PRESSURE_TEST": 8,
+      "TEMP_UNIT": 9,
+      "WIND_UNIT": 10,
+      "PRECIP_UNIT": 11,
+      "HOURLY_VIBRATION": 12,
+      "UPDATE_COUNTDOWN": 13,
+      "SHOW_STEPS": 14,
+      "STEP_UNIT": 15,
+      "STEP_COUNT": 16,
+      "STEP_DISTANCE": 17
+    },
     "resources": {
       "media": []
-    }
+    },
+    "capabilities": [
+      "location",
+      "configurable",
+      "health"
+    ]
   }
 }
