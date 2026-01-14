@@ -684,46 +684,14 @@ static void destroy_step_icon_layer(void) {
 // --- Clock Update Handler --- //
 
 static void tick_handler(struct tm *tick_time, TimeUnits units_changed) {
-  // Use a static buffer so we don't keep it on the stack
-  static char s_time_buffer[8]; // "00:00"
-
-  // Format the time into the buffer
-  // if(clock_is_24h_style()) {
-  //   strftime(s_time_buffer, sizeof(s_time_buffer), "%H:%M", tick_time);
-  // } else {
-  printf(tick_time->tm_zone);
+  static char s_time_buffer[8];
+  if (clock_is_24h_style()) {
+    strftime(s_time_buffer, sizeof(s_time_buffer), "%H:%M", tick_time);
+  } else {
     strftime(s_time_buffer, sizeof(s_time_buffer), "%I:%M", tick_time);
-    if (s_time_buffer[0] == '0') {
-      memmove(s_time_buffer, s_time_buffer + 1, strlen(s_time_buffer));
-    }
-  // }
-
-  // Set the text on our Time TextLayer
+    if (s_time_buffer[0] == '0') memmove(s_time_buffer, s_time_buffer + 1, strlen(s_time_buffer));
+  }
   text_layer_set_text(s_time_layer, s_time_buffer);
-  
-  // Update the progress bar
-  update_progress_bar();
-  
-  // Update step display every minute if enabled (minimal battery impact)
-  if (s_show_steps_enabled) {
-    update_step_display();
-  }
-  
-  // Check for hourly vibration
-  if (s_hourly_vibration_enabled) {
-    int current_hour = tick_time->tm_hour;
-    int current_minute = tick_time->tm_min;
-    
-    // Vibrate at the top of each hour (minute 0) if hour changed
-    if (current_minute == 0 && s_last_hour != current_hour) {
-      // Short, subtle vibration
-      vibes_short_pulse();
-      APP_LOG(APP_LOG_LEVEL_INFO, "Hourly vibration at %d:00", current_hour);
-    }
-    
-    // Update last hour
-    s_last_hour = current_hour;
-  }
 }
 
 // --- Window Load/Unload --- //
@@ -732,162 +700,53 @@ static void main_window_load(Window *window) {
   Layer *window_layer = window_get_root_layer(window);
   GRect bounds = layer_get_bounds(window_layer);
 
-  // This is a simple variable to add padding from the top of the screen.
-  // Reduce padding to move text up and prevent clipping
-  const int vertical_padding = -12;
-
-  // Define heights for each text layer - increased to prevent font clipping
-  int time_h = 52; // Height for the time font
-  int location_h = 28;  // Increased from 24 to prevent clipping
-  int temp_cond_h = 28; // Increased from 24 to prevent clipping  
-  int pressure_h = 28;  // Increased from 24 to prevent clipping
-  int wind_precip_h = 28; // Increased from 24 to prevent clipping
-  int gap = 2; // Gap between data fields
-
-  // --- Time Layer ---
-  // Y position starts with padding, but move time down by 5 pixels
-  int current_y = vertical_padding + 5;
-  s_time_layer = text_layer_create(GRect(0, current_y, bounds.size.w, time_h));
+  s_time_layer = text_layer_create(GRect(0, 18, bounds.size.w, 60));
   text_layer_set_background_color(s_time_layer, GColorClear);
   text_layer_set_text_color(s_time_layer, GColorBlack);
-  text_layer_set_font(s_time_layer, fonts_get_system_font(
-    PBL_IF_COLOR_ELSE(
-      FONT_KEY_BITHAM_42_BOLD,
-      FONT_KEY_LECO_42_NUMBERS
-    )
-  ));
+  text_layer_set_font(s_time_layer, fonts_get_system_font(FONT_KEY_BITHAM_42_BOLD));
   text_layer_set_text_alignment(s_time_layer, GTextAlignmentCenter);
   layer_add_child(window_layer, text_layer_get_layer(s_time_layer));
 
-  // --- Data Layers ---
-  // Reset current_y to original position for data layers (ignore time offset)
-  // Move data up by 5 pixels for better spacing
-  current_y = vertical_padding + time_h - 5;
+  s_message_layer = text_layer_create(GRect(0, 90, bounds.size.w, 30));
+  text_layer_set_background_color(s_message_layer, GColorClear);
+  text_layer_set_text_color(s_message_layer, GColorBlack);
+  text_layer_set_font(s_message_layer, fonts_get_system_font(FONT_KEY_GOTHIC_24));
+  text_layer_set_text_alignment(s_message_layer, GTextAlignmentCenter);
+  text_layer_set_text(s_message_layer, "Hellow world");
+  layer_add_child(window_layer, text_layer_get_layer(s_message_layer));
 
-  // Location
-  s_location_layer = text_layer_create(GRect(0, current_y, bounds.size.w, location_h));
-  text_layer_set_background_color(s_location_layer, GColorClear);
-  text_layer_set_text_color(s_location_layer, GColorBlack);
-  text_layer_set_font(s_location_layer, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD));
-  text_layer_set_text_alignment(s_location_layer, GTextAlignmentCenter);
-  text_layer_set_overflow_mode(s_location_layer, GTextOverflowModeTrailingEllipsis);
-  text_layer_set_text(s_location_layer, "");
-  layer_add_child(window_layer, text_layer_get_layer(s_location_layer));
-  APP_LOG(APP_LOG_LEVEL_DEBUG, "Location layer created at y=%d, height=%d, width=%d", current_y, location_h, bounds.size.w);
-  current_y += location_h + gap;
-
-  // Update Progress Line - positioned for visual centering between location and conditions
-  if (s_update_countdown_enabled) {
-    int progress_h = 6; // Very thin line with minimal height
-    current_y += 1; // Extra 1pt gap above progress line for visual centering
-    s_update_progress_layer = layer_create(GRect(0, current_y, bounds.size.w, progress_h));
-    layer_set_update_proc(s_update_progress_layer, progress_layer_draw);
-    layer_add_child(window_layer, s_update_progress_layer);
-    current_y += progress_h; // No gap below - conditions will be placed right after
+  // Set initial time
+  time_t temp = time(NULL);
+  struct tm *t = localtime(&temp);
+  static char time_buffer[8];
+  if (clock_is_24h_style()) {
+    strftime(time_buffer, sizeof(time_buffer), "%H:%M", t);
   } else {
-    s_update_progress_layer = NULL; // No progress layer when disabled
+    strftime(time_buffer, sizeof(time_buffer), "%I:%M", t);
+    if (time_buffer[0] == '0') memmove(time_buffer, time_buffer + 1, strlen(time_buffer));
   }
-
-  // Temperature and conditions
-  s_temp_cond_layer = text_layer_create(GRect(0, current_y, bounds.size.w, temp_cond_h));
-  text_layer_set_background_color(s_temp_cond_layer, GColorClear);
-  text_layer_set_text_color(s_temp_cond_layer, GColorBlack);
-  text_layer_set_font(s_temp_cond_layer, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD));
-  text_layer_set_text_alignment(s_temp_cond_layer, GTextAlignmentCenter);
-  text_layer_set_text(s_temp_cond_layer, "");
-  layer_add_child(window_layer, text_layer_get_layer(s_temp_cond_layer));
-  current_y += temp_cond_h + gap;
-
-  // Pressure
-  s_pressure_layer = text_layer_create(GRect(0, current_y, bounds.size.w, pressure_h));
-  text_layer_set_background_color(s_pressure_layer, GColorClear);
-  text_layer_set_text_color(s_pressure_layer, GColorBlack);
-  text_layer_set_font(s_pressure_layer, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD));
-  text_layer_set_text_alignment(s_pressure_layer, GTextAlignmentCenter);
-  text_layer_set_text(s_pressure_layer, "Loading3..."); // Default text
-  layer_add_child(window_layer, text_layer_get_layer(s_pressure_layer));
-  current_y += pressure_h + gap;
-
-  // Wind and precipitation
-  s_wind_precip_layer = text_layer_create(GRect(0, current_y, bounds.size.w, wind_precip_h));
-  text_layer_set_background_color(s_wind_precip_layer, GColorClear);
-  text_layer_set_text_color(s_wind_precip_layer, GColorBlack);
-  text_layer_set_font(s_wind_precip_layer, fonts_get_system_font(FONT_KEY_GOTHIC_24_BOLD));
-  text_layer_set_text_alignment(s_wind_precip_layer, GTextAlignmentCenter);
-  text_layer_set_text(s_wind_precip_layer, "");
-  layer_add_child(window_layer, text_layer_get_layer(s_wind_precip_layer));
-  
-  // Load step icon (will be shown/hidden based on settings)
-  load_step_icon();
-  
-  // Create step icon layer (positioned between step count and distance)
-  if (s_shoe_icon_bitmap) {
-    // Position icon to the left of center to fit between step count and distance
-    GRect bounds = layer_get_bounds(window_layer);
-    int icon_x = (bounds.size.w / 2) - 16;  // Offset left from center to avoid overlap
-    GRect icon_frame = GRect(icon_x, current_y + 9, 16, 16);  // Align with text baseline
-    
-    s_shoe_icon_layer = bitmap_layer_create(icon_frame);
-    bitmap_layer_set_bitmap(s_shoe_icon_layer, s_shoe_icon_bitmap);
-    layer_add_child(window_layer, bitmap_layer_get_layer(s_shoe_icon_layer));
-    
-    // Hide icon initially (will be shown when steps are enabled)
-    layer_set_hidden(bitmap_layer_get_layer(s_shoe_icon_layer), true);
-  }
+  text_layer_set_text(s_time_layer, time_buffer);
 }
 
 static void main_window_unload(Window *window) {
-  // Destroy the TextLayers and custom layers to free up memory
   text_layer_destroy(s_time_layer);
-  text_layer_destroy(s_location_layer);
-  if (s_update_progress_layer) {
-    layer_destroy(s_update_progress_layer);
-  }
-  text_layer_destroy(s_temp_cond_layer);
-  text_layer_destroy(s_pressure_layer);
-  text_layer_destroy(s_wind_precip_layer);
-  
-  // Clean up step icon resources
-  destroy_step_icon_layer();
-  unload_step_icon();
+  text_layer_destroy(s_message_layer);
 }
 
 // --- Main App Init/Deinit --- //
 
-static void init() {
-  // Create the main Window
+static void init(void) {
   s_main_window = window_create();
-
-  // Set the window's load/unload handlers
-  window_set_window_handlers(s_main_window, (WindowHandlers) {
+  window_set_window_handlers(s_main_window, (WindowHandlers){
     .load = main_window_load,
-    .unload = main_window_unload
+    .unload = main_window_unload,
   });
-
-  // Show the Window
-  window_stack_push(s_main_window, true /* Animated */);
-
-  // Subscribe to the clock service
+  window_stack_push(s_main_window, true);
   tick_timer_service_subscribe(MINUTE_UNIT, tick_handler);
-
-  // Register AppMessage handlers
-  app_message_register_inbox_received(inbox_received_callback);
-  app_message_register_inbox_dropped(inbox_dropped_callback);
-  app_message_register_outbox_failed(outbox_failed_callback);
-  
-  // Open AppMessage to be ready to receive data
-  // Use smaller, reasonable buffer sizes to avoid large heap usage.
-  // Our payload is small (several integers and short strings), so 2KB inbox / 512B outbox is sufficient.
-  app_message_open(2048, 512);
-  
-  // Initialize step tracking if enabled
-  if (s_show_steps_enabled) {
-    update_step_display();
-  }
 }
 
-static void deinit() {
-  // Destroy the Window
+static void deinit(void) {
+  tick_timer_service_unsubscribe();
   window_destroy(s_main_window);
 }
 

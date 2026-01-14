@@ -1,21 +1,9 @@
-var MessageKeys;
-try {
-  MessageKeys = require('message_keys');
-} catch (e) {
-  MessageKeys = null;
-}
+// Minimal companion script: no-op
+Pebble.addEventListener('ready', function(e) {
+  console.log('[JS] Minimal companion ready');
+});
 
-// --- Settings Management ---
-var settings = {
-  temperature_unit: 'celsius',
-  wind_unit: 'mph',
-  precipitation_unit: 'mm',
-  hourly_vibration: false,
-  update_countdown: true,
-  show_steps: false,
-  step_unit: 'miles',
-  storm_warning: false
-};
+module.exports = {};
 
 // Store last weather data for immediate re-sending when units change
 var lastWeatherData = null;
